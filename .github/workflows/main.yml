@@ -1,0 +1,47 @@
+name: Setup Windows RDP with Ngrok and Chrome Install
+
+on:
+  workflow_dispatch:
+
+jobs:
+  setup-rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360  # 6 hours max
+
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v3
+
+    - name: Download ngrok
+      run: |
+        Invoke-WebRequest -Uri "https://bin.equinox.io/c/4VmDzA7iaHb/ngrok-stable-windows-amd64.zip" -OutFile "ngrok.zip"
+        Expand-Archive ngrok.zip
+        Move-Item -Path .\ngrok.exe -Destination C:\ngrok.exe
+
+    - name: Set ngrok authtoken
+      run: C:\ngrok.exe authtoken YOUR_NGROK_AUTH_TOKEN_HERE
+
+    - name: Enable RDP and Create User
+      run: |
+        Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0
+        Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+        net user orpon 123orpon /add
+        net localgroup administrators orpon /add
+
+    - name: Disable Windows Defender Realtime Protection
+      run: |
+        Set-MpPreference -DisableRealtimeMonitoring $true
+        Write-Host "Windows Defender Realtime Protection Disabled"
+
+    - name: Install Google Chrome silently
+      run: |
+        Invoke-WebRequest "https://dl.google.com/chrome/install/latest/chrome_installer.exe" -OutFile "C:\chrome_installer.exe"
+        Start-Process -FilePath "C:\chrome_installer.exe" -ArgumentList "/silent /install" -Wait
+
+    - name: Start ngrok Tunnel for RDP
+      run: Start-Process -NoNewWindow -FilePath "C:\ngrok.exe" -ArgumentList "tcp 3389"
+
+    - name: Show ngrok public address
+      run: |
+        Start-Sleep -Seconds 10
+        Invoke-RestMethod -Uri http://127.0.0.1:4040/api/tunnels | ConvertTo-Json -Depth 5
